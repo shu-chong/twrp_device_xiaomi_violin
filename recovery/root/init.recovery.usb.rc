@@ -1,0 +1,67 @@
+# USB gadget configuration for XRing O1 (violin) recovery.
+#
+# TWRP's generic system/etc/init/hw/init.rc already creates g1, ffs.adb,
+# ffs.fastboot, configs/b.1 and mounts /dev/usb-ffs/adb in "on fs"; it also
+# owns the none / adb / sideload / fastboot composition rules. This file only
+# adds the MTP half. TW_EXCLUDE_DEFAULT_USB_INIT excludes TWRP's own default
+# init.recovery.usb.rc, which is why this file has to exist here.
+#
+# Historical trap: do NOT write force_role here (or in any "on init" action).
+# An earlier build forced the controller into device mode before "on fs"
+# created the gadget, so the phone never enumerated (no adb, no fastboot).
+# init.recovery.O1_asic.rc writes force_role 2 only for sys.usb.config=fastboot.
+
+on init
+    setprop sys.usb.mtp.device_type 3
+    setprop sys.usb.mtp.batchcancel 1
+
+# XRing's kernel has no CONFIG_USB_F_MTP: there is no /dev/mtp_usb and the
+# "mtp.gs0" configfs function does not exist. The stock OS uses FunctionFS
+# MTP instead (vendor.usb.use_ffs_mtp=1): functions/ffs.mtp plus
+# /dev/usb-ffs/mtp. TWRP's libtwrpmtp-ffs opens /dev/usb-ffs/mtp/ep0
+# (MtpDescriptors.h) and writes the descriptors before setting
+# sys.usb.ffs.mtp.ready=1 (MtpDescriptors.cpp:281). MtpFfsHandle.cpp:269
+# explicitly documents that init must not bind ffs.mtp to the UDC until that
+# property is 1 - hence the two-stage mtp,adb rules below.
+# "on post-fs" runs after every "on fs" action, so g1 already exists here.
+on post-fs
+    mkdir /config/usb_gadget/g1/functions/ffs.mtp 0770 root root
+    write /config/usb_gadget/g1/functions/ffs.mtp/os_desc/interface.MTP/compatible_id "MTP"
+    mkdir /dev/usb-ffs/mtp 0770 root root
+    mount functionfs mtp /dev/usb-ffs/mtp rmode=0770,fmode=0660,no_disconnect=1
+
+# The generic init.rc "none" rule already writes UDC none, stops adbd, resets
+# sys.usb.ffs.ready and removes f1. Only the MTP symlink f2 is left behind;
+# remove it so a later adb-only composition does not carry a stale MTP link.
+# Do NOT stop adbd or write UDC again here - the generic rule owns that.
+on property:sys.usb.config=none && property:sys.usb.configfs=1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+
+# EnableMtp() sets sys.usb.config to none then mtp,adb. The generic "none"
+# rule stopped adbd and no generic rule restarts it for mtp,adb, so adb used
+# to stay dead forever. Bring adbd back as soon as mtp,adb is requested.
+on property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+    start adbd
+
+# Descriptors are written, now compose MTP + ADB into ONE USB configuration
+# and bind the UDC. idProduct 0xFF48 is the stock mtp,adb PID (init.xrusb.rc).
+on property:sys.usb.ffs.mtp.ready=1 && property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/idVendor 0x2717
+    write /config/usb_gadget/g1/idProduct 0xFF48
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
+    symlink /config/usb_gadget/g1/functions/ffs.mtp /config/usb_gadget/g1/configs/b.1/f1
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
+
+# DisableMtp() returns to "adb"; the generic adb rule re-creates f1, writes
+# idProduct 0x${ro.recovery.usb.adb.pid} (D001) and binds the UDC.
+# Clear the stale MTP link (the generic none rule only removes f1) AND restore
+# the stock VID: the mtp,adb rule below sets 0x2717, and "2717:d001" is not in
+# the host's android udev rules (adb reports "no permissions"), whereas
+# "18d1:d001" is. base_vendor.mk defaults vid=18D1 / adb.pid=D001.
+on property:sys.usb.config=adb && property:sys.usb.configfs=1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/idVendor 0x18D1

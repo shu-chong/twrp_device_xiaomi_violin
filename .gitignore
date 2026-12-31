@@ -1,0 +1,5 @@
+security/*
+!security/releasekey.x509.pem
+__pycache__/
+*.img
+

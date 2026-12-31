@@ -1,0 +1,104 @@
+# Files for the Xiaomi Pad 7S Pro 12.5 (violin) recovery ramdisk.
+#
+# Source files from the unpacked OS4.0.6.0.XOTCNXM (HyperOS 4 / Android 17)
+# full OTA, copied to recovery/root/<path>. The proprietary vendor libraries
+# were resolved by following DT_NEEDED from the secure HALs and tee-supplicant.
+#
+# The trusted applications under vendor/mitee/ta and odm/mitee/ta are NOT in
+# this list (about 60 MiB for this ROM): violin-setup.sh stages all of them
+# from the installed logical partitions at boot, keeping recovery.img inside
+# the 100 MiB recovery partition.
+
+# MiTEE secure world, KeyMint, Gatekeeper, boot control
+vendor/bin/tee-supplicant
+vendor/bin/hw/android.hardware.security.keymint@3.0-service.mitee
+vendor/bin/hw/android.hardware.gatekeeper-service.mitee
+# vendor/bin/hw/android.hardware.boot-service.xring
+
+# Their vendor libraries (20 shipped, resolved recursively with readelf -d).
+# The 9 generic platform libs commented out below are deliberately NOT
+# extracted: TWRP already provides them in /system/lib64, which comes first in
+# LD_LIBRARY_PATH. Re-adding the ROM copies to /twrplib/vendor/lib64 would
+# bring back the libbinder/libbase ABI clashes. The health HAL, the three VINTF
+# fragments and odm/etc/ueventd.rc are commented out for the same reason
+# (not shipped in this tree).
+vendor/lib64/android.hardware.gatekeeper-V1-ndk.so
+# vendor/lib64/android.hardware.health@1.0.so
+vendor/lib64/android.hardware.security.keymint-V3-ndk.so
+vendor/lib64/android.hardware.security.rkp-V3-ndk.so
+vendor/lib64/android.hardware.security.secureclock-V1-ndk.so
+vendor/lib64/android.hardware.security.sharedsecret-V1-ndk.so
+vendor/lib64/android.system.suspend-V1-ndk.so
+vendor/lib64/lib_android_keymaster_keymint_utils.so
+# vendor/lib64/libbase.so
+# vendor/lib64/libbinder.so
+# vendor/lib64/libc++.so
+vendor/lib64/libcppbor.so
+vendor/lib64/libcppbor_external.so
+vendor/lib64/libcppcose_rkp.so
+# vendor/lib64/libcrypto.so
+# vendor/lib64/libcutils.so
+vendor/lib64/libgatekeeper.so
+vendor/lib64/libhardware.so
+# vendor/lib64/libhidlbase.so
+vendor/lib64/libhidltransport.so
+vendor/lib64/libkeymaster_messages.so
+vendor/lib64/libkeymaster_portable.so
+vendor/lib64/libkeymint.so
+vendor/lib64/libpuresoftkeymasterdevice.so
+vendor/lib64/libsoft_attestation_cert.so
+vendor/lib64/libteecli.so
+vendor/lib64/libtrusty.so
+# vendor/lib64/libutils.so
+# vendor/lib64/libz.so
+
+# Host touch processing. The stock daemon ships as odm/bin/touch_report_debug
+# (byte-identical to piano's vendor/bin/touch_report); the report libraries are
+# violin-specific (different SHA-1 from piano).
+odm/bin/touch_report_debug
+odm/lib64/libtouchreport.so
+odm/lib64/libtouchreport_alg.so
+odm/lib64/libtouchreport_hal.so
+odm/lib64/libtouchreport_sensor.so
+odm/lib64/libtensorflowlite_touch_c.so
+
+# NVT-36536 driver modules. They are copied from vendor_dlkm into the recovery
+# root so init can synchronously load them before the panel's first UNBLANK.
+lib/modules/xr_spi_mmio.ko
+lib/modules/xiaomi_touch_violin.ko
+lib/modules/nt36532_tc_touch_violin.ko
+
+# VINTF fragments (the recovery servicemanager reads the combined
+# system/etc/vintf/manifest.xml, these are kept for the HALs themselves)
+# vendor/etc/vintf/manifest/android.hardware.boot-service.xring.xml
+vendor/etc/vintf/manifest/android.hardware.gatekeeper-service.mitee.xml
+vendor/etc/vintf/manifest/android.hardware.security.keymint-service.mitee.xml
+# vendor/etc/vintf/manifest/android.hardware.security.secureclock-service.mitee.xml
+# vendor/etc/vintf/manifest/android.hardware.security.sharedsecret-service.mitee.xml
+
+# Device nodes and cgroup profiles
+vendor/etc/ueventd.rc
+system/etc/task_profiles.json
+
+# Recovery's XRing boot-control service and its recovery-image libraries are
+# taken from this ROM's stock recovery ramdisk, not from vendor.
+system/bin/hw/android.hardware.boot-service.xring.recovery
+system/lib64/android.hardware.boot@1.0.so
+system/lib64/android.hardware.boot@1.1.so
+system/lib64/android.hardware.boot-V1-ndk.so
+system/lib64/android.hardware.health@1.0.so
+
+# NT36536 touch firmware and THP config. Only one copy under
+# odm/firmware; firmware_class.path and the THP libraries both read it there.
+odm/firmware/novatek_nt36536_violin_fw_tm00.bin
+odm/firmware/novatek_nt36536_violin_fw_tm01.bin
+odm/firmware/novatek_nt36536_violin_fw_tm02.bin
+odm/firmware/novatek_nt36536_violin_mp_tm00.bin
+odm/firmware/novatek_nt36536_violin_mp_tm01.bin
+odm/firmware/novatek_nt36536_violin_mp_tm02.bin
+odm/firmware/violin_nova_thp_config.ini
+odm/firmware/film_model.tflite
+odm/firmware/palm_check.tflite
+odm/firmware/smooth.tflite
+odm/firmware/water_check.tflite
+

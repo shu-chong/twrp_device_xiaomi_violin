@@ -1,0 +1,97 @@
+# Recovery services for the Xiaomi Pad 7S Pro 12.5 (violin).
+#
+# These are the stock OS4.0.6.0.XOTCNXM binaries.
+#
+# MiTEE validates the TEEC client's executable d_path / CA name
+# ([mitee][auth_d_path], [mitee][auth_ca_name]) and REJECTS anything under
+# /twrplib ("path auth failed" -> TEEC_Opensession 0xffff0000 -> decryption
+# always fails). The four TEE clients therefore MUST be launched from the
+# stock absolute paths /vendor/bin/...; only their LD_LIBRARY_PATH points
+# at /twrplib, because library paths are not part of that check.
+# touch_report is not a TEE client and still runs from /twrplib/odm/bin.
+#
+# Secure services are disabled until violin-setup.sh has staged the trusted
+# applications and aligned patch levels. vendor.touch_report is the exception:
+# init.recovery.O1_asic.rc starts it from "on boot" so the decrypt screen
+# already has touch input.
+#
+# User ids follow the running HyperOS system (ps -A): tee-supplicant,
+# keymint and gatekeeper run as "system"; boot-service.xring runs as root.
+# MiTEE nodes are system-owned and a TA may check the caller uid, so keep the
+# three MiTEE clients on "system" rather than the piano tree's root.
+
+service violin.setup /system/bin/sh /system/bin/violin-setup.sh
+    user root
+    group root system
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+# Apply the installed HyperOS 4 XRing CPU/scheduler setup before GUI2 starts.
+# This is a device-tree script and does not require proprietary performance HALs.
+service violin.performance /system/bin/sh /system/bin/violin-performance.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+# MiTEE supplicant. It scans /vendor/mitee/ta and /odm/mitee/ta and loads
+# the TA that KeyMint and Gatekeeper open a session with.
+service vendor.tee-supplicant /vendor/bin/tee-supplicant
+    user system
+    group system
+    capabilities SYS_RAWIO
+    setenv LD_LIBRARY_PATH /twrplib/vendor/lib64:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+# KeyMint 3 (wrappedkey_v0 metadata encryption) and SecureClock /
+# SharedSecret, all served by the same binary.
+service vendor.keymint-mitee /vendor/bin/hw/android.hardware.security.keymint@3.0-service.mitee
+    user system
+    group system
+    setenv LD_LIBRARY_PATH /twrplib/vendor/lib64:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+# Keep the service name TWRP expects for the default Gatekeeper instance.
+service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-service.mitee
+    user system
+    group system
+    setenv LD_LIBRARY_PATH /twrplib/vendor/lib64:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+# The stock tee-supplicant.rc sets this property in its "on fs" block, which
+# recovery does not import. Mirror it so violin-setup.sh knows the TEE is up.
+on property:init.svc.vendor.tee-supplicant=running
+    setprop vendor.teefs_state ready
+
+# The ramdisk ships the recovery-specific build of this HAL under
+# /system/bin/hw. Pointing it at a /twrplib path makes IBootControl fail
+# to register and TWRP's GUI thread stalls retrying ctl.interface_start.
+service vendor.boot-xring /system/bin/hw/android.hardware.boot-service.xring.recovery
+    user root
+    group root
+    interface aidl android.hardware.boot.IBootControl/default
+    setenv LD_LIBRARY_PATH /system/lib64:/twrplib/vendor/lib64:/twrplib/odm/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+# Host touch processing: the panel sends raw frames that touch_report_debug
+# turns into input events through /dev/uhid. Its libraries dlopen by absolute
+# path from /odm/lib64, so it needs the /twrplib bind done by violin-stage.sh
+# in "on fs". It is started from "on boot" in init.recovery.O1_asic.rc, NOT
+# from violin.setup: waiting for TWRP's storage properties used to leave the
+# password keyboard dead for 1-3 s. Root is needed for the uhid/input nodes.
+service vendor.touch_report /twrplib/odm/bin/touch_report_debug
+    user root
+    group root uhid input
+    capabilities SYS_NICE
+    ioprio rt 4
+    setenv LD_LIBRARY_PATH /twrplib/odm/lib64:/twrplib/vendor/lib64:/system/lib64
+    disabled
+    seclabel u:r:recovery:s0
+
+

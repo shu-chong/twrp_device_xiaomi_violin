@@ -1,0 +1,53 @@
+# Copyright (c) 2019-2020 The Linux Foundation. All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the
+# disclaimer below) provided that the following conditions are met:
+#
+# Based on the stock recovery/ramdisk/system/etc/recovery.fstab of
+# OS4.0.6.0.XOTCNXM, with recovery-specific safety deviations:
+#
+#  - "formattable" has been removed from every entry. fs_mgr formats a
+#    partition on its own when a mount fails, the entry is formattable and
+#    partition_wiped() reports the block device as wiped. A metadata-
+#    encrypted /data has no recognisable filesystem magic at the raw block
+#    level, so it looks wiped whenever dm-default-key is not set up yet.
+#    TWRP's own wipe menu does not depend on the flag.
+#  - mi_ext bind mounts and all overlay entries were dropped: TWRP's fstab
+#    parser does not understand "ro,bind" / overlay and logs
+#    "Unhandled fstab information" for each of them.
+#  - boot, init_boot, vendor_boot, dtbo and recovery are listed as raw
+#    images so TWRP can back up and flash them.
+#
+#<src>                                                 <mnt_point>            <type>  <mnt_flags and options>                            <fs_mgr_flags>
+system                                                  /system                erofs   ro                                                   wait,slotselect,avb=vbmeta_system,logical,first_stage_mount,avb_keys=/avb/q-gsi.avbpubkey:/avb/r-gsi.avbpubkey:/avb/s-gsi.avbpubkey:/avb/t-gsi.avbpubkey:/avb/u-gsi.avbpubkey:/avb/v-gsi.avbpubkey
+system                                                  /system                ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta_system,logical,first_stage_mount,avb_keys=/avb/q-gsi.avbpubkey:/avb/r-gsi.avbpubkey:/avb/s-gsi.avbpubkey:/avb/t-gsi.avbpubkey:/avb/u-gsi.avbpubkey:/avb/v-gsi.avbpubkey
+system_ext                                              /system_ext            erofs   ro                                                   wait,slotselect,avb=vbmeta_system,logical,first_stage_mount
+system_ext                                              /system_ext            ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta_system,logical,first_stage_mount
+product                                                 /product               erofs   ro                                                   wait,slotselect,avb=vbmeta,logical,first_stage_mount
+product                                                 /product               ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta,logical,first_stage_mount
+vendor                                                  /vendor                erofs   ro                                                   wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+vendor                                                  /vendor                ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+vendor_dlkm                                             /vendor_dlkm           erofs   ro                                                   wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+vendor_dlkm                                             /vendor_dlkm           ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+system_dlkm                                             /system_dlkm           erofs   ro                                                   wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+system_dlkm                                             /system_dlkm           ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+odm                                                     /odm                   erofs   ro                                                   wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+odm                                                     /odm                   ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+odm_dlkm                                                /odm_dlkm              erofs   ro                                                   wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+odm_dlkm                                                /odm_dlkm              ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
+mi_ext                                                  /mnt/vendor/mi_ext     erofs   ro                                                   wait,slotselect,avb=vbmeta,logical,first_stage_mount
+mi_ext                                                  /mnt/vendor/mi_ext     ext4    ro,barrier=1                                         wait,slotselect,avb=vbmeta,logical,first_stage_mount
+
+/dev/block/by-name/boot                                 /boot                  emmc    defaults                                             slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/init_boot                            /init_boot             emmc    defaults                                             slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/vendor_boot                          /vendor_boot           emmc    defaults                                             slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/dtbo                                 /dtbo                  emmc    defaults                                             slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/recovery                             /recovery              emmc    defaults                                             slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/metadata                             /metadata              f2fs    noatime,nosuid,nodev,discard                         wait,check,first_stage_mount
+/dev/block/by-name/persist                              /mnt/vendor/persist    ext4    noatime,nosuid,nodev,barrier=1                       wait
+/dev/block/by-name/userdata                             /data                  f2fs    noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier,inlinecrypt,gc_merge,compress_mode=user,compress_cache,atgc,age_extent_cache   latemount,wait,check,fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0,keydirectory=/metadata/vold/metadata_encryption,metadata_encryption=aes-256-xts:wrappedkey_v0,quota,reservedsize=128M,sysfs_path=/sys/devices/platform/soc/e1a40000.dwc_ufs,checkpoint=fs
+/dev/block/by-name/misc                                 /misc                  emmc    defaults                                             defaults
+/dev/block/by-name/rescue                               /cache                 ext4    nosuid,noatime,nodev,barrier=1                       wait
+/devices/platform/soc/e1ac0000.xr_usb/*.dwc3/xhci-hcd.*.auto*  /storage/usbotg        vfat    nosuid,nodev                                         wait,voldmanaged=usbotg:auto
+

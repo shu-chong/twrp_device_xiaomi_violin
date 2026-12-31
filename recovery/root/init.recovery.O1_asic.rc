@@ -1,0 +1,141 @@
+# Recovery init for the Xiaomi Pad 7S Pro 12.5 (violin), XRing O1_asic.
+#
+# The secure services live in /vendor/etc/init/violin-recovery.rc. This file
+# prepares the storage, TEE nodes and firmware paths they need, in order.
+
+on early-init
+    # Recovery's stock policy does not define the vendor kernel's
+    # system:firmware_load permission. Keep SELinux permissive in recovery so
+    # the NVT driver can load the touch firmware without modifying TWRP policy.
+    write /sys/fs/selinux/enforce 0
+
+    # Touch modules MUST be registered before xring_drm delivers
+    # DRM_PANEL_EVENT_UNBLANK (~8.69 s). TWRP's own kernel-module loader
+    # runs at ~8.99 s, so the NVT-36536 driver probes after the only
+    # UNBLANK has already been sent: bTouchIsAwake stays 0, the IC goes
+    # to suspend and never reports a single ABS_MT coordinate.
+    #
+    # First-stage init skips partition mounts in recovery mode, so the
+    # three .ko files are shipped in the ramdisk at /lib/modules and are
+    # loaded here by init's built-in "insmod" command (synchronous, unlike
+    # a service). Touch firmware lives in the ramdisk /odm/firmware; point
+    # firmware_class at it before the driver probes.
+    # Order: framework + NVT driver first, then the SPI controller makes
+    # spi1.0 appear so the already-registered driver probes it immediately.
+    write /sys/module/firmware_class/parameters/path /vendor/firmware,/odm/firmware
+    insmod /lib/modules/xiaomi_touch_violin.ko
+    insmod /lib/modules/nt36532_tc_touch_violin.ko
+    insmod /lib/modules/xr_spi_mmio.ko
+    # The NVT IC ships with coordinate reporting disabled. In HyperOS the
+    # framework enables it through the THP HAL; recovery has no framework,
+    # so without this the panel raises a 120 Hz frame IRQ forever but never
+    # emits a single ABS_MT event. touch_report_debug (started from "on boot"
+    # below) turns the raw frames into input events via /dev/uhid.
+    write /proc/xm_htc_report_coordinate 1
+
+on init
+    write /sys/class/backlight/panel0-backlight/brightness 300
+    # --- Counter-clockwise 90deg display + touch rotation ---
+    # The rotation that actually takes effect at runtime is the minui
+    # PROPERTY below, NOT the TW_ROTATION build macro in BoardConfig.mk.
+    # graphics.cpp::gr_init() reads ro.minui.default_rotation as a string:
+    #   ROTATION_LEFT  -> GRRotation::LEFT  (counter-clockwise 90)
+    #   ROTATION_RIGHT -> clockwise 90;  ROTATION_DOWN -> 180
+    # TW_ROTATION is the compile-time fallback if this property is absent.
+    # persist.twrp.rotation can override both; leave it empty on this device.
+    setprop ro.minui.default_rotation ROTATION_LEFT
+    # Touch compensation: twrp_input_init() computes, only when this
+    # property is present:
+    #   touch_rotation = (sensor_rotation + 360 - gr_rotation*90) % 360
+    # gr_rotation=LEFT(3) -> 270; sensor_rotation=0 therefore yields 90.
+    # This is only the first transform in the device's complete mapping.
+    # The runtime transform also uses BoardConfig SWAP_XY and FLIP_Y;
+    # together the current mapping matches the measured 2136x3200 NVT axes
+    # to the 3200x2136 framebuffer. Do not change these settings separately.
+    setprop ro.twrp.touch.rotation 0
+    setprop sys.usb.configfs 1
+    setprop vendor.gatekeeper.is_security_level_spu 0
+    # ro.boot.usbcontroller is empty on this bootloader; the UDC name is fixed.
+    setprop sys.usb.controller e1ac0000.dwc3
+    # The stock system sets this; the recovery ramdisk has no default.prop.
+    setprop ro.hardware.gatekeeper mitee
+    setprop twrp.perf.separate_gui_cpu 0
+    setprop twrp.drm.direct_scanout 1
+    # Keep the GUI thread responsive while it renders and rotates full frames.
+    setprop twrp.perf.uclamp_min 1024
+    setprop twrp.perf.hold_ms 1000
+    write /sys/module/firmware_class/parameters/path /vendor/firmware,/odm/firmware
+
+# ro.boot.usbcontroller is never set by this bootloader. sys.usb.controller
+# is set in "on init" above for the configfs UDC write; do NOT add a
+# controller-mode property trigger (see init.recovery.usb.rc).
+
+on property:sys.usb.config=fastboot
+    write /sys/bus/platform/devices/e1ac0000.xr_usb/force_role 2
+
+on fs
+    wait /dev/block/platform/soc/e1a40000.dwc_ufs 5
+
+    # TWRP's twrpRepacker::Flash_Current_Twrp() hardcodes
+    # /dev/block/bootdevice/by-name/recovery_{a,b} when it copies the running
+    # recovery to the inactive slot after flashing an A/B ZIP. XRING O1 has
+    # no bootdevice tree, only /dev/block/by-name/. /dev is a writable tmpfs,
+    # so alias it here, AFTER the wait above guarantees /dev/block exists
+    # (symlink() fails if its parent directory is not there yet).
+    # Without this the dd fails with "E:Failed to flash the /recovery image"
+    # and the other slot keeps the stock recovery.
+    symlink /dev/block /dev/block/bootdevice
+
+    # tee-supplicant reads /mnt/vendor/persist/data and /mnt/vendor/persist/fdsd
+    # and crashes when persist is not mounted yet. It is writable because TWRP
+    # keeps its settings in persist/TWRP.
+    mkdir /mnt/vendor 0755 root root
+    mkdir /mnt/vendor/persist 0771 root system
+    wait /dev/block/by-name/persist 5
+    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist noatime nosuid nodev
+    symlink /mnt/vendor/persist /persist
+    mkdir /mnt/vendor/persist/data 0755 system system
+    mkdir /mnt/vendor/persist/fdsd 0755 system system
+
+    # MiTEE device nodes. The stock tee-supplicant.rc sets these in "on fs";
+    # recovery has no stock rc, so do it here.
+    chmod 0660 /dev/tee0
+    chown system system /dev/tee0
+    chmod 0600 /dev/teepriv0
+    chown system system /dev/teepriv0
+    chmod 0600 /dev/rpmb0
+    chown system system /dev/rpmb0
+    chmod 0600 /dev/mmcblk0rpmb
+    chown system system /dev/mmcblk0rpmb
+    chmod 0600 /dev/ufs-bsg0
+    chown system system /dev/ufs-bsg0
+
+    # Bind the ramdisk /vendor and /odm into /twrplib before TWRP mounts the
+    # installed logical partitions over them.
+    exec u:r:recovery:s0 root root -- /system/bin/sh /system/bin/violin-stage.sh
+
+    # TWRP asks servicemanager for IBootControl while the UI comes up. Start
+    # the boot HAL here (as the piano tree does in its fs action) instead of
+    # waiting for violin-setup.sh, otherwise servicemanager retries
+    # ctl.interface_start once a second for the whole session.
+    start vendor.boot-xring
+
+on boot
+    setprop sys.usb.config adb
+    start violin.performance
+    start vendor.touch_report
+
+# The recovery has loaded the touch modules and finished mounting the
+# installed partitions at startup: stage the trusted applications, align the
+# reported patch levels with the installed ROM and start the HALs.
+on property:twrp.modules.loaded=true && property:twrp.storage.ready=1
+    # Boot-time fallback only. The proc node's readback is NOT a reliable
+    # state indicator: on 2026-11-11 it read 0 while the screen was on and
+    # getevent still recorded 86 ABS_MT events. The earlier claim that screen
+    # blanking clears this switch was retracted. violin.setup must still wait
+    # for TWRP: it mounts the logical partitions and starts the decryption
+    # HALs in dependency order.
+    write /proc/xm_htc_report_coordinate 1
+    start violin.setup
+
+

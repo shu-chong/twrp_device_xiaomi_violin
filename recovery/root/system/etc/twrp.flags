@@ -1,0 +1,87 @@
+# TWRP names, backup and flash options for the violin partitions.
+#
+# SAFETY (2026-11-20): every raw partition that is NOT one of the five
+# flashable boot images (boot/init_boot/vendor_boot/dtbo/recovery) carries an
+# EXPLICIT "wipeingui=0;flashimg=0". The three vbmeta images were removed from
+# the Flash Image menu on 2026-11-20 (backup=1 kept); super remains hardcoded
+# flashable by the source.
+# Relying on implicit defaults is fragile: a rebuild from the piano template
+# or a flags-parser change could silently re-expose NVRAM / calibration /
+# bootloader partitions in the "Flash Image" and "Wipe" menus. The same-platform
+# XRING O1 (dijun) tree uses this explicit form too.
+#   flashimg=0  -> not offered as a Flash Image target, and
+#                  TWPartition::FlashImage() rejects a direct write.
+#   wipeingui=0 -> not offered in the GUI Wipe / Format list.
+# backup=1 is intentionally kept on all of these: backups of calibration data
+# must stay available. Keep both flags =0 when adding new raw partitions.
+#
+# Exception: the six "auto" logical partitions below are resolved from the
+# fstab, are not image-type entries, and TWPartition therefore never sets
+# can_flash_img_ for them. Leave them alone so the GUI Wipe list still works.
+
+/system_ext     auto    system_ext                                  flags=display="System_EXT"
+/system_dlkm    auto    system_dlkm                                 flags=display="System_DLKM"
+/vendor_dlkm    auto    vendor_dlkm                                 flags=display="Vendor_DLKM"
+/odm_dlkm       auto    odm_dlkm                                    flags=display="ODM_DLKM"
+/mi_ext         auto    mi_ext                                      flags=display="MI_EXT"
+/mi_product     auto    mi_product                                  flags=display="MI_Product"
+
+/metadata       f2fs    /dev/block/by-name/metadata                 flags=display="Metadata";backup=1;wrappedkey;wipeingui=0;flashimg=0
+/misc           emmc    /dev/block/by-name/misc                     flags=display="Misc";backup=1;wipeingui=0;flashimg=0
+/cache          ext4    /dev/block/by-name/rescue                   flags=display="Rescue";backup=1;wipeingui=0;flashimg=0
+
+# The ONLY five Flash Image targets. Do not add flashimg=1 to any other entry.
+/boot           emmc    /dev/block/by-name/boot                     flags=display="Boot";backup=1;slotselect;flashimg=1
+/init_boot      emmc    /dev/block/by-name/init_boot                flags=display="Init Boot";backup=1;slotselect;flashimg=1
+/vendor_boot    emmc    /dev/block/by-name/vendor_boot              flags=display="Vendor Boot";backup=1;slotselect;flashimg=1
+/dtbo           emmc    /dev/block/by-name/dtbo                     flags=display="DTBO";backup=1;slotselect;flashimg=1
+/recovery       emmc    /dev/block/by-name/recovery                 flags=display="Recovery";backup=1;slotselect;flashimg=1
+/vbmeta         emmc    /dev/block/by-name/vbmeta                   flags=display="VBMeta";backup=1;slotselect;flashimg=0
+/vbmeta_system  emmc    /dev/block/by-name/vbmeta_system            flags=display="VBMeta System";backup=1;slotselect;flashimg=0
+/vbmeta_vendor  emmc    /dev/block/by-name/vbmeta_vendor            flags=display="VBMeta Vendor";backup=1;slotselect;flashimg=0
+
+# Mounted at boot for the TEE secure stack and TWRP settings; the image entry
+# below is backup-only. Never let either become a Wipe / Flash Image target.
+/mnt/vendor/persist ext4 /dev/block/by-name/persist                 flags=display="Persist";wipeingui=0;flashimg=0
+/persist_image  emmc    /dev/block/by-name/persist                  flags=display="Persist";backup=1;wipeingui=0;flashimg=0
+
+# Modem / NVRAM calibration. Back these up before flashing a full ROM.
+/nvram_image    emmc    /dev/block/by-name/nvram                    flags=display="NVRAM";backup=1;wipeingui=0;flashimg=0
+/proinfo        emmc    /dev/block/by-name/proinfo                  flags=backup=1;subpartitionof=/nvram_image;wipeingui=0;flashimg=0
+/nvdata         emmc    /dev/block/by-name/nvdata                   flags=backup=1;subpartitionof=/nvram_image;wipeingui=0;flashimg=0
+/nvcfg          emmc    /dev/block/by-name/nvcfg                    flags=backup=1;subpartitionof=/nvram_image;wipeingui=0;flashimg=0
+/protect_f      emmc    /dev/block/by-name/protect_f                flags=backup=1;subpartitionof=/nvram_image;wipeingui=0;flashimg=0
+/protect_s      emmc    /dev/block/by-name/protect_s                flags=backup=1;subpartitionof=/nvram_image;wipeingui=0;flashimg=0
+/frp            emmc    /dev/block/by-name/frp                      flags=backup=1;subpartitionof=/nvram_image;wipeingui=0;flashimg=0
+
+# XRing O1 firmware. Kept as one backup group; explicitly no flashimg/wipeingui
+# so a stray tap cannot overwrite a bootloader partition.
+/firmware_image emmc    /dev/block/by-name/tee                      flags=display="XRing Firmware";backup=1;slotselect;wipeingui=0;flashimg=0
+/bl2            emmc    /dev/block/by-name/bl2                      flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/bl31           emmc    /dev/block/by-name/bl31                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/xloader        emmc    /dev/block/by-name/xloader                  flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/xrse           emmc    /dev/block/by-name/xrse                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/xspm           emmc    /dev/block/by-name/xspm                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/xsps           emmc    /dev/block/by-name/xsps                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/xhee           emmc    /dev/block/by-name/xhee                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/xctrl_cpu      emmc    /dev/block/by-name/xctrl_cpu                flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/xctrl_ddr      emmc    /dev/block/by-name/xctrl_ddr                flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/ddr_param      emmc    /dev/block/by-name/ddr_param                flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/ddr_data       emmc    /dev/block/by-name/ddr_data                 flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/uefi           emmc    /dev/block/by-name/uefi                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/pvmfw          emmc    /dev/block/by-name/pvmfw                    flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/sec_dtbo       emmc    /dev/block/by-name/sec_dtbo                 flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/boot_logo      emmc    /dev/block/by-name/boot_logo                flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/adsp           emmc    /dev/block/by-name/adsp                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/sensorhub      emmc    /dev/block/by-name/sensorhub                flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/npu            emmc    /dev/block/by-name/npu                      flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/isp            emmc    /dev/block/by-name/isp                      flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/hdcp           emmc    /dev/block/by-name/hdcp                     flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/lpctrl         emmc    /dev/block/by-name/lpctrl                   flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/rom_ext        emmc    /dev/block/by-name/rom_ext                  flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+/dpm            emmc    /dev/block/by-name/dpm                      flags=backup=1;slotselect;subpartitionof=/firmware_image;wipeingui=0;flashimg=0
+
+/logfs          vfat    /dev/block/by-name/logfs                    flags=display="LogFS";backup=1;wipeingui=0;flashimg=0
+# USB OTG stays formattable in the GUI on purpose, but must never appear as a
+# Flash Image target. Sysfs prefix is pinned to this SoC's single xr_usb port.
+/storage/usbotg vfat    /devices/platform/soc/e1ac0000.xr_usb/*.dwc3/xhci-hcd.*.auto*  flags=display="USB OTG";storage;wipeingui;removable;flashimg=0
