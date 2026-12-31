@@ -97,12 +97,9 @@ for p in vendor odm; do
     chmod 0755 "/${p}/mitee" "${dst}" || exit 1
     grep -q " ${dst} " /proc/mounts ||
         mount -t tmpfs -o mode=0755 tmpfs "${dst}" || log_msg "cannot stage ${dst}"
-    # init mounts / shared (see violin-stage.sh). A shared TA overlay cannot
-    # be unmounted by TWRP while it flashes an A/B ZIP: umount() returns
-    # ENOTSUP and the console logs
-    # "E:Failed to unmount '/vendor/mitee/ta'". Make it private immediately
-    # after mounting, exactly like /twrplib.
-    mount -o rprivate none "${dst}" || log_msg "cannot make ${dst} private"
+    # Keep the overlay mount private so TWRP can unmount it after flashing.
+    # Toybox maps "rprivate" to MS_SLAVE|MS_REC, not MS_PRIVATE|MS_REC.
+    mount -o private none "${dst}" || log_msg "cannot make ${dst} private"
     if [ -d "${src}" ]; then
         cp -a "${src}/." "${dst}/" && log_msg "staged ${p} trusted applications"
     else

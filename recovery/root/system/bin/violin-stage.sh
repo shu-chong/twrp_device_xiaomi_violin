@@ -14,8 +14,8 @@ LIB=/twrplib
 
 mkdir -p "${LIB}"
 mount -t tmpfs -o mode=0755 tmpfs "${LIB}" || exit 1
-# init mounts / shared; a mount over /vendor must not reach these binds.
-mount -o rprivate none "${LIB}" || exit 1
+# init mounts / shared; keep this tmpfs private before adding the bind mounts.
+mount -o private none "${LIB}" || exit 1
 
 # TWRP's /odm/bin and /odm/etc point into a /vendor/odm that does not exist.
 for d in bin etc; do
